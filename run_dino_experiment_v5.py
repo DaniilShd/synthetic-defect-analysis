@@ -26,12 +26,12 @@ class Config:
     
     real_path = Path("./data/original/train")
     aug_path = Path("./data/augmented/train")
-    syn_path = Path("./data/defect_patches_ultra_v1")
+    syn_path = Path("./data/defect_only_v3")
     
     test_path = Path("./data/original/test")
     
     # Разные количества дополнительных данных для тестирования
-    extra_sizes = [1000, 2000, 4000]
+    extra_sizes = [1000, 2000, 4000, 6000]
     
     # Для воспроизводимости
     seed = 42
@@ -102,11 +102,13 @@ class SafeDataset(Dataset):
 class MixDataset(Dataset):
     """Смешивает реальные данные с дополнительными (синтетика или аугментация)"""
     def __init__(self, real, extra, n_extra):
+        self.real = real  # Сохраняем ссылку
+        self.extra = extra  # Сохраняем ссылку
         self.samples = []
         
         # все реальные
         for i in range(len(real)):
-            self.samples.append((real, i))
+            self.samples.append(('real', i))
         
         # добавляем extra с семплированием с повторениями если нужно
         if n_extra > 0 and len(extra) > 0:
@@ -117,7 +119,7 @@ class MixDataset(Dataset):
                 extra_idx = random.choices(range(len(extra)), k=n_extra)
             
             for i in extra_idx:
-                self.samples.append((extra, i))
+                self.samples.append(('extra', i))
         
         random.shuffle(self.samples)
     
@@ -125,13 +127,19 @@ class MixDataset(Dataset):
         return len(self.samples)
     
     def __getitem__(self, idx):
-        ds, i = self.samples[idx]
-        return ds[i]
+        source, i = self.samples[idx]
+        if source == 'real':
+            return self.real[i]
+        else:
+            return self.extra[i]
 
 
 class TripleMixDataset(Dataset):
     """Смешивает реальные данные с augmented и synthetic"""
     def __init__(self, real, aug, syn, n_aug, n_syn):
+        self.real = real  # Сохраняем ссылку на real датасет
+        self.aug = aug    # Сохраняем ссылку на augmented датасет
+        self.syn = syn    # Сохраняем ссылку на synthetic датасет
         self.samples = []
         
         # все реальные
@@ -158,11 +166,11 @@ class TripleMixDataset(Dataset):
     def __getitem__(self, idx):
         source, i = self.samples[idx]
         if source == 'real':
-            return real[i]
+            return self.real[i]
         elif source == 'aug':
-            return aug[i]
+            return self.aug[i]
         else:
-            return syn[i]
+            return self.syn[i]
 
 # ================= MODEL =================
 class DinoClassifier(nn.Module):
